@@ -1,0 +1,14 @@
+# recommendation-js:
+#   filter: rjsmin
+#   output: ckanext-recommendation/%(version)s-recommendation.js
+#   contents:
+#     - js/recommendation.js
+#   extra:
+#     preload:
+#       - base/main
+
+# recommendation-css:
+#   filter: cssrewrite
+#   output: ckanext-recommendation/%(version)s-recommendation.css
+#   contents:
+#     - css/recommendation.css
