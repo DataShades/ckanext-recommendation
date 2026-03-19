@@ -1,0 +1,157 @@
+version: 1
+
+groups:
+  - annotation: Recommendation engine
+    options:
+      - key: ckanext.recommendation.enabled
+        default: true
+        type: bool
+        description: >
+          Enable the recommendation extension.
+
+      - key: ckanext.recommendation.source
+        default: likes
+        type: base
+        description: >
+          Active interaction source. The first production-ready source is
+          `likes`. `table` remains a reserved stub that is intentionally
+          unavailable until a normalized interaction store is implemented,
+          and `composite` prepares future multi-source mode.
+
+      - key: ckanext.recommendation.sources
+        default: likes
+        type: list
+        description: >
+          Source list for composite mode. Today the only production-ready
+          concrete source is `likes`; `table` remains a reserved stub and
+          will report itself as unavailable until implemented.
+
+      - key: ckanext.recommendation.algorithm
+        default: item_cf
+        type: base
+        description: >
+          Recommendation algorithm identifier. The first version implements
+          item-based collaborative filtering.
+
+      - key: ckanext.recommendation.object_types
+        default: package
+        type: list
+        description: >
+          Space-separated list of object types for which recommendations may be built.
+
+      - key: ckanext.recommendation.default_object_type
+        default: package
+        type: base
+        description: >
+          Default object type used when a personalized request omits the `types`
+          parameter.
+
+      - key: ckanext.recommendation.type_show_actions
+        default: '{"package": "package_show", "resource": "resource_show"}'
+        type: base
+        description: >
+          JSON object mapping recommendation object types to CKAN show
+          actions. Every configured object type must have an explicit mapping.
+
+      - key: ckanext.recommendation.max_limit
+        default: 20
+        type: int
+        description: >
+          Maximum number of recommendation results returned by public actions.
+
+      - key: ckanext.recommendation.default_limit
+        default: 10
+        type: int
+        description: >
+          Default number of results returned when a request omits `limit`.
+
+      - key: ckanext.recommendation.min_interactions_per_item
+        default: 1
+        type: int
+        description: >
+          Minimum distinct user interactions required for an item to participate
+          in the similarity model.
+
+      - key: ckanext.recommendation.min_interactions_per_user
+        default: 1
+        type: int
+        description: >
+          Minimum distinct item interactions required for a user to participate
+          in the similarity model.
+
+      - key: ckanext.recommendation.similarity
+        default: cosine
+        type: base
+        description: >
+          Similarity metric used by item-based collaborative filtering.
+          Supported values: `cosine`, `jaccard`.
+
+      - key: ckanext.recommendation.include_scores_default
+        default: false
+        type: bool
+        description: >
+          Include recommendation scores in responses when a request does not
+          provide `include_scores`.
+
+      - key: ckanext.recommendation.allow_user_id_override
+        default: false
+        type: bool
+        description: >
+          Allow non-sysadmin users to request personalized recommendations for
+          arbitrary `user_id` values.
+
+      - key: ckanext.recommendation.exclude_already_interacted
+        default: true
+        type: bool
+        description: >
+          Exclude items the subject user has already interacted with from
+          personalized recommendations.
+
+  - annotation: Caching
+    options:
+      - key: ckanext.recommendation.cache_enabled
+        default: true
+        type: bool
+        description: >
+          Enable caching for precomputed recommendation models.
+
+      - key: ckanext.recommendation.cache_backend
+        default: memory
+        type: base
+        description: >
+          Cache backend name. The first version supports `memory`.
+
+      - key: ckanext.recommendation.cache_ttl
+        default: 3600
+        type: int
+        description: >
+          Cache time-to-live in seconds.
+
+  - annotation: Likes source
+    options:
+      - key: ckanext.recommendation.likes.signal_weight
+        default: 1.0
+        type: base
+        description: >
+          Weight assigned to each like interaction emitted by the likes source adapter.
+
+      - key: ckanext.recommendation.likes.require_extension
+        default: true
+        type: bool
+        description: >
+          If enabled, recommendation calls fail fast when the likes plugin or
+          table is unavailable.
+
+  - annotation: Future interaction store
+    options:
+      - key: ckanext.recommendation.future.interaction_table_enabled
+        default: false
+        type: bool
+        description: >
+          Reserved flag for the future normalized interaction-event table.
+
+      - key: ckanext.recommendation.future.interaction_table_name
+        default: recommendation_interaction_event
+        type: base
+        description: >
+          Reserved table name for future normalized interaction-event storage.

@@ -1,39 +1,24 @@
-[![Tests](https://github.com//ckanext-recommendation/workflows/Tests/badge.svg?branch=main)](https://github.com//ckanext-recommendation/actions)
+[![Tests](https://github.com/DataShades/ckanext-recommendation/workflows/Tests/badge.svg?branch=main)](https://github.com/DataShades/ckanext-recommendation/actions)
 
 # ckanext-recommendation
 
-**TODO:** Put a description of your extension here:  What does it do? What features does it have? Consider including some screenshots or embedding a video!
+`ckanext-recommendation` provides item recommendations for CKAN.
+The first version builds item-based collaborative filtering models from
+normalized implicit interactions, with `ckanext-likes` implemented as the
+first production-ready source adapter. The future normalized `table` source is
+present only as an architectural stub and is not runnable yet.
 
 
 ## Requirements
-
-**TODO:** For example, you might want to mention here which versions of CKAN this
-extension works with.
-
-If your extension works across different versions you can add the following table:
 
 Compatibility with core CKAN versions:
 
 | CKAN version    | Compatible?   |
 | --------------- | ------------- |
-| 2.6 and earlier | not tested    |
-| 2.7             | not tested    |
-| 2.8             | not tested    |
-| 2.9             | not tested    |
-
-Suggested values:
-
-* "yes"
-* "not tested" - I can't think of a reason why it wouldn't work
-* "not yet" - there is an intention to get it working
-* "no"
+| 2.11            | yes           |
 
 
 ## Installation
-
-**TODO:** Add any additional install steps to the list below.
-   For example installing any non-Python dependencies or adding any required
-   config settings.
 
 To install ckanext-recommendation:
 
@@ -43,29 +28,197 @@ To install ckanext-recommendation:
 
 2. Clone the source and install it on the virtualenv
 
-    git clone https://github.com//ckanext-recommendation.git
+    git clone https://github.com/DataShades/ckanext-recommendation.git
     cd ckanext-recommendation
     pip install -e .
 	pip install -r requirements.txt
 
-3. Add `recommendation` to the `ckan.plugins` setting in your CKAN
+3. Install and enable `ckanext-likes`, then apply its migrations.
+   The current MVP uses `likes` as the only production-ready interaction source:
+
+    pip install ckanext-likes
+    ckan db upgrade -p likes
+
+4. Add `recommendation` to the `ckan.plugins` setting in your CKAN
    config file (by default the config file is located at
    `/etc/ckan/default/ckan.ini`).
 
-4. Restart CKAN. For example if you've deployed CKAN with Apache on Ubuntu:
+5. Restart CKAN. For example if you've deployed CKAN with Apache on Ubuntu:
 
      sudo service apache2 reload
 
 
 ## Config settings
 
-None at present
+Key configuration options:
 
-**TODO:** Document any optional config settings here. For example:
+```
+ckanext.recommendation.enabled = true
+ckanext.recommendation.source = likes
+ckanext.recommendation.sources = likes
+ckanext.recommendation.algorithm = item_cf
 
-	# The minimum number of hours to wait before re-checking a resource
-	# (optional, default: 24).
-	ckanext.recommendation.some_setting = some_default_value
+ckanext.recommendation.object_types = package
+ckanext.recommendation.default_object_type = package
+ckanext.recommendation.type_show_actions = {"package": "package_show", "resource": "resource_show"}
+
+ckanext.recommendation.max_limit = 20
+ckanext.recommendation.default_limit = 10
+ckanext.recommendation.min_interactions_per_item = 1
+ckanext.recommendation.min_interactions_per_user = 1
+
+ckanext.recommendation.similarity = cosine
+ckanext.recommendation.include_scores_default = false
+
+ckanext.recommendation.cache_enabled = true
+ckanext.recommendation.cache_backend = memory
+ckanext.recommendation.cache_ttl = 3600
+
+ckanext.recommendation.likes.signal_weight = 1.0
+ckanext.recommendation.likes.require_extension = true
+
+ckanext.recommendation.allow_user_id_override = false
+ckanext.recommendation.exclude_already_interacted = true
+```
+
+All options are declared with defaults in
+`ckanext/recommendation/config_declaration.yaml`, and the extension reads them
+via `tk.config["..."]`.
+
+`ckanext.recommendation.type_show_actions` is the explicit contract between
+recommendation `object_type` values and CKAN visibility checks. Custom object
+types must be mapped to their corresponding CKAN `*_show` action names.
+
+Source notes:
+
+* `likes` is the current production-ready source.
+* `table` is a reserved stub for the future normalized interaction store and
+  will report itself as unavailable until implemented.
+* `composite` is the glue layer for combining concrete sources.
+
+## Actions
+
+The public API is action-based:
+
+* `recommendation_item_suggestions`
+* `recommendation_user_suggestions`
+* `recommendation_status_show`
+* `recommendation_rebuild`
+
+### `recommendation_item_suggestions`
+
+Returns datasets similar to a subject item using item-based collaborative
+filtering.
+
+Required parameters:
+
+* `id`: subject object id
+* `type`: recommendation object type, eg. `package`
+
+Optional parameters:
+
+* `limit`
+* `offset`
+* `exclude_ids`
+* `include_scores`
+
+Behavior:
+
+* validates that the subject object exists and is visible to the current user
+* filters out recommended objects that are deleted, missing or not accessible
+* uses `ckanext.recommendation.type_show_actions` to resolve visibility checks
+
+Example:
+
+    ckan action recommendation_item_suggestions id=<dataset_id> type=package
+
+### `recommendation_user_suggestions`
+
+Returns personalized recommendations for a user profile by aggregating
+neighbors of the items the user has already interacted with.
+
+Optional parameters:
+
+* `user_id`
+* `types`
+* `limit`
+* `offset`
+* `exclude_ids`
+* `include_scores`
+
+Behavior:
+
+* if `user_id` is omitted, the current authenticated user is used
+* non-sysadmin users may only request their own recommendations unless
+  `ckanext.recommendation.allow_user_id_override = true`
+* sysadmins may request recommendations for any user
+* inaccessible or deleted objects are filtered from the response
+
+Example:
+
+    ckan action recommendation_user_suggestions user_id=<user_id> types=package
+
+### `recommendation_status_show`
+
+Returns diagnostic information about the recommendation subsystem.
+
+The response includes:
+
+* whether the extension is enabled
+* active source and per-source status details
+* configured object types
+* `type_show_actions` mapping
+* cache status
+* model cache status for configured object type variants
+
+Example:
+
+    ckan action recommendation_status_show
+
+### `recommendation_rebuild`
+
+Forces model rebuild and returns resulting model statistics.
+
+Optional parameters:
+
+* `types`
+* `source`
+
+Behavior:
+
+* sysadmin-only
+* bypasses existing cached model and stores a freshly rebuilt one
+* returns cache key, source status and model stats such as interaction count,
+  user count, item count and similarity edges
+
+Example:
+
+    ckan action recommendation_rebuild types=package
+
+### Response shape
+
+Recommendation actions return a common envelope:
+
+* `source`: resolved interaction source name
+* `algorithm`: recommendation algorithm id
+* `subject`: request subject, eg. item id/type or user id
+* `count`: number of returned results
+* `results`: list of `{id, type}` objects, with optional `score`
+
+
+## Demo data
+
+For manual verification you can seed a deterministic recommendation dataset:
+
+    ckan recommendation seed-demo-data
+
+To recreate likes for the same fixed demo matrix:
+
+    ckan recommendation seed-demo-data --reset
+
+The command creates demo users, datasets and `ckanext-likes` records from a
+fixed in-code matrix so that item similarity, personalized recommendations,
+bridge users, sparse items and low-profile users can all be checked quickly.
 
 
 ## Developer installation
@@ -73,7 +226,7 @@ None at present
 To install ckanext-recommendation for development, activate your CKAN virtualenv and
 do:
 
-    git clone https://github.com//ckanext-recommendation.git
+    git clone https://github.com/DataShades/ckanext-recommendation.git
     cd ckanext-recommendation
     pip install -e .
     pip install -r dev-requirements.txt
